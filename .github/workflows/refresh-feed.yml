@@ -1,0 +1,30 @@
+name: Refresh CORAL eSIM product feed
+
+on:
+  schedule:
+    - cron: "27 11 * * *" # 20:27 JST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coral-esim-product-feed
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'boring-biz/coral-esim-product-feed' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Download and validate the catalog
+        run: node scripts/refresh-feed.mjs
+      - name: Publish the validated snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feeds/chatgpt-us.jsonl.gz feeds/chatgpt-us.json
+          git commit -m "Refresh public CORAL eSIM feed"
+          git push origin HEAD:main
