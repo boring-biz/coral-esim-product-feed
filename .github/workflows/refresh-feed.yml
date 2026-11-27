@@ -2,7 +2,7 @@ name: Refresh CORAL eSIM product feed
 
 on:
   schedule:
-    - cron: "27 11 * * *" # 20:27 JST
+    - cron: "43 11 * * *" # 20:43 JST
   workflow_dispatch:
 
 permissions:
