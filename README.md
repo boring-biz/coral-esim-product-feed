@@ -7,3 +7,18 @@ ChatGPT Business Hub向けの米国市場・英語・USDの商品フィードで
 - [更新履歴・手動実行](https://github.com/boring-biz/coral-esim-product-feed/actions/workflows/refresh-feed.yml)
 
 本番カタログの取得または検証に失敗した場合は、直前のスナップショットを配信します。復旧後はワークフローを手動で再実行できます。Business Hub側の取得間隔は `Daily` に設定します。
+
+## Ads Manager 広告用（日米）
+
+Business Hub の検索用フィードとは別に、本番カタログから日本語・JPY（JP）と英語・USD（US）の広告用スナップショットを公開します。商品 ID・価格は本番の正本を利用し、変換・翻訳・価格計算は行いません。
+
+| 市場 | 本番カタログ | Ads Manager 接続用 URL（初回公開後） |
+|---|---|---|
+| JP | [JSONL gzip](https://coral-esim.com/feeds/chatgpt-ads-jp.jsonl.gz) | [JSONL gzip](https://raw.githubusercontent.com/boring-biz/coral-esim-product-feed/main/feeds/chatgpt-ads-jp.jsonl.gz) / [メタデータ](https://raw.githubusercontent.com/boring-biz/coral-esim-product-feed/main/feeds/chatgpt-ads-jp.json) |
+| US | [JSONL gzip](https://coral-esim.com/feeds/chatgpt-ads-us.jsonl.gz) | [JSONL gzip](https://raw.githubusercontent.com/boring-biz/coral-esim-product-feed/main/feeds/chatgpt-ads-us.jsonl.gz) / [メタデータ](https://raw.githubusercontent.com/boring-biz/coral-esim-product-feed/main/feeds/chatgpt-ads-us.json) |
+
+- 広告用のみ毎日20:53 JSTに更新します。検索用は従来どおり20:43 JSTです。
+- 両方の広告カタログを取得・検証できた場合のみ、広告用4ファイルを公開します。取得や検証に失敗した場合は前回の正常な広告用ファイルを維持し、検索用更新には影響しません。
+- 広告適格フラグ・市場・通貨・商品ID・UTM を検証します。ローカルテスト: `node --test test/ads-feed.test.mjs`。
+- **本番カタログの両 URL が利用可能になってからこの変更をマージ**し、[広告用更新ワークフロー](https://github.com/boring-biz/coral-esim-product-feed/actions/workflows/refresh-ads-feeds.yml) を手動実行してください。初回生成が成功し、公開 URL を確認してから Ads Manager に登録します。
+- Ads Manager のファイル形式・市場の受理は、実際のインポート結果で確認してください。広告配信開始・予算設定は別作業です。
