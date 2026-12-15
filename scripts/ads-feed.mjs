@@ -4,21 +4,20 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 const origin = "https://coral-esim.com";
-const markets = {
-  jp: { country: "JP", locale: "ja", price: /^\d+ JPY$/ },
-  us: { country: "US", locale: "en", price: /^\d+\.\d{2} USD$/ },
-};
+const name = "chatgpt-ads-us";
+const country = "US";
+const locale = "en";
+const price = /^\d+\.\d{2} USD$/;
 
-export function validateAdsArchive(archive, market) {
-  const { country, locale, price } = markets[market];
+export function validateAdsArchive(archive) {
   const jsonl = new TextDecoder("utf-8", { fatal: true }).decode(
     gunzipSync(archive, { maxOutputLength: 64 * 1024 * 1024 }),
   );
-  if (!jsonl.trim()) throw new Error(`${market}: 商品フィードが空です`);
+  if (!jsonl.trim()) throw new Error(`US: 商品フィードが空です`);
   const ids = new Set();
   for (const [index, line] of jsonl.trimEnd().split("\n").entries()) {
     const item = JSON.parse(line);
-    const invalid = (field) => new Error(`${market}: ${field} が不正です (${index + 1}行目)`);
+    const invalid = (field) => new Error(`US: ${field} が不正です (${index + 1}行目)`);
     if (typeof item.item_id !== "string" || !item.item_id.trim() || ids.has(item.item_id)) {
       throw invalid("商品ID");
     }
@@ -53,29 +52,21 @@ export function validateAdsArchive(archive, market) {
 }
 
 export async function refreshAdsFeeds(outputDirectory, fetchImpl = fetch) {
-  // Both sources must validate before any snapshot is written. Git publishes all four files in one commit.
-  const snapshots = [];
-  // Avoid concurrent full-catalog queries on the origin.
-  for (const market of Object.keys(markets)) {
-    const name = `chatgpt-ads-${market}`;
-    const response = await fetchImpl(`${origin}/feeds/${name}.jsonl.gz`, {
-      redirect: "error",
-      signal: AbortSignal.timeout(65_000),
-    });
-    if (response.status !== 200) throw new Error(`${market}: 取得に失敗しました (HTTP ${response.status})`);
-    const archive = Buffer.from(await response.arrayBuffer());
-    const metadata = {
-      generatedAt: new Date().toISOString(),
-      products: validateAdsArchive(archive, market),
-      sha256: createHash("sha256").update(archive).digest("hex"),
-    };
-    snapshots.push({ name, archive, metadata });
-  }
+  const response = await fetchImpl(`${origin}/feeds/${name}.jsonl.gz`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(65_000),
+  });
+  if (response.status !== 200) throw new Error(`US: 取得に失敗しました (HTTP ${response.status})`);
+  const archive = Buffer.from(await response.arrayBuffer());
+  const metadata = {
+    generatedAt: new Date().toISOString(),
+    products: validateAdsArchive(archive),
+    sha256: createHash("sha256").update(archive).digest("hex"),
+  };
 
+  // Only replace the previous snapshot after downloading and validating it.
   await mkdir(outputDirectory, { recursive: true });
-  for (const { name, archive, metadata } of snapshots) {
-    await writeFile(join(outputDirectory, `${name}.jsonl.gz`), archive);
-    await writeFile(join(outputDirectory, `${name}.json`), JSON.stringify(metadata) + "\n");
-    console.log(`${name}: ${metadata.products}件、SHA-256 ${metadata.sha256}`);
-  }
+  await writeFile(join(outputDirectory, `${name}.jsonl.gz`), archive);
+  await writeFile(join(outputDirectory, `${name}.json`), JSON.stringify(metadata) + "\n");
+  console.log(`${name}: ${metadata.products}件、SHA-256 ${metadata.sha256}`);
 }
