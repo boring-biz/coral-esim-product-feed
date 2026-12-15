@@ -85,3 +85,31 @@ test("does not replace either last good snapshot when one market is unavailable 
     assert.deepEqual((await readdir(directory)).sort(), ["chatgpt-ads-jp.jsonl.gz", "chatgpt-ads-us.jsonl.gz"]);
   }
 });
+test("rejects incomplete or invalid required product data", () => {
+  for (const item of [
+    product("jp", {title: ""}),
+    product("jp", {description: undefined}),
+    product("jp", {image_url: undefined}),
+    product("jp", {image_url: "http://coral-esim.com/image.png"}),
+    product("jp", {availability: undefined}),
+    product("jp", {brand: ""}),
+    product("jp", {seller_name: ""}),
+    product("jp", {seller_url: undefined}),
+  ]) assert.throws(() => validateAdsArchive(gz(item), "jp"));
+});
+test("downloads the second catalog only after finishing the first to limit origin load", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "ads-feed-test-"));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  let jpRead = false;
+  await refreshAdsFeeds(directory, async (url) => {
+    if (url.includes("-jp.")) {
+      return {status: 200, arrayBuffer: async () => {
+        await Promise.resolve();
+        jpRead = true;
+        return gz(product("jp"));
+      }};
+    }
+    assert.ok(jpRead, "US download started before JP download finished");
+    return new Response(gz(product("us")));
+  });
+});
