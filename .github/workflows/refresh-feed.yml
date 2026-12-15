@@ -1,4 +1,4 @@
-name: Refresh CORAL eSIM product feed
+name: Refresh CORAL eSIM product feeds
 
 on:
   schedule:
@@ -16,17 +16,39 @@ jobs:
   refresh:
     if: github.repository == 'boring-biz/coral-esim-product-feed' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        id: checkout
         with:
           ref: main
-      - name: Download and validate the catalog
+      - name: Download and validate the Business Hub catalog
+        id: discovery
         run: node scripts/refresh-feed.mjs
-      - name: Publish the validated snapshot
+      - name: Test advertising feed validation
+        id: ads_tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: node --test test/ads-feed.test.mjs
+      - name: Download and validate both advertising catalogs
+        id: ads
+        if: ${{ !cancelled() && steps.ads_tests.outcome == 'success' }}
+        run: node scripts/refresh-ads-feeds.mjs
+      - name: Publish only validated snapshots
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (steps.discovery.outcome == 'success' || steps.ads.outcome == 'success') }}
+        env:
+          DISCOVERY_OK: ${{ steps.discovery.outcome == 'success' }}
+          ADS_OK: ${{ steps.ads.outcome == 'success' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add feeds/chatgpt-us.jsonl.gz feeds/chatgpt-us.json
-          git commit -m "Refresh public CORAL eSIM feed"
+          if [ "$DISCOVERY_OK" = "true" ]; then
+            git add -- feeds/chatgpt-us.jsonl.gz feeds/chatgpt-us.json
+          fi
+          if [ "$ADS_OK" = "true" ]; then
+            git add -- feeds/chatgpt-ads-jp.jsonl.gz feeds/chatgpt-ads-jp.json feeds/chatgpt-ads-us.jsonl.gz feeds/chatgpt-ads-us.json
+          fi
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "Refresh public CORAL eSIM product feeds"
           git push origin HEAD:main
