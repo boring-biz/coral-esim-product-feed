@@ -32,6 +32,15 @@ export function validateAdsArchive(archive, market) {
         item.is_eligible_checkout !== false || item.is_digital !== true) {
       throw invalid("商品適格フラグ");
     }
+    for (const field of ["title", "description", "brand", "seller_name", "image_url", "seller_url", "url"]) {
+      if (typeof item[field] !== "string" || !item[field].trim()) throw invalid(field);
+    }
+    if (!["in_stock", "out_of_stock", "pre_order", "backorder", "unknown"].includes(item.availability)) {
+      throw invalid("availability");
+    }
+    if (new URL(item.image_url).protocol !== "https:" || new URL(item.seller_url).origin !== origin) {
+      throw invalid("商品画像・販売者URL");
+    }
     const link = new URL(item.url);
     if (link.origin !== origin || !link.pathname.startsWith(`/${locale}/`) || !link.searchParams.get("plan") ||
         link.searchParams.get("utm_source") !== "chatgpt.com" || link.searchParams.get("utm_medium") !== "cpc" ||
@@ -45,7 +54,9 @@ export function validateAdsArchive(archive, market) {
 
 export async function refreshAdsFeeds(outputDirectory, fetchImpl = fetch) {
   // Both sources must validate before any snapshot is written. Git publishes all four files in one commit.
-  const snapshots = await Promise.all(Object.keys(markets).map(async (market) => {
+  const snapshots = [];
+  // Avoid concurrent full-catalog queries on the origin.
+  for (const market of Object.keys(markets)) {
     const name = `chatgpt-ads-${market}`;
     const response = await fetchImpl(`${origin}/feeds/${name}.jsonl.gz`, {
       redirect: "error",
@@ -58,8 +69,8 @@ export async function refreshAdsFeeds(outputDirectory, fetchImpl = fetch) {
       products: validateAdsArchive(archive, market),
       sha256: createHash("sha256").update(archive).digest("hex"),
     };
-    return { name, archive, metadata };
-  }));
+    snapshots.push({ name, archive, metadata });
+  }
 
   await mkdir(outputDirectory, { recursive: true });
   for (const { name, archive, metadata } of snapshots) {
