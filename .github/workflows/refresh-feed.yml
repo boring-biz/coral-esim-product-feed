@@ -29,7 +29,7 @@ jobs:
         id: ads_tests
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: node --test test/ads-feed.test.mjs
-      - name: Download and validate both advertising catalogs
+      - name: Download and validate the US advertising catalog
         id: ads
         if: ${{ !cancelled() && steps.ads_tests.outcome == 'success' }}
         run: node scripts/refresh-ads-feeds.mjs
@@ -45,7 +45,7 @@ jobs:
             git add -- feeds/chatgpt-us.jsonl.gz feeds/chatgpt-us.json
           fi
           if [ "$ADS_OK" = "true" ]; then
-            git add -- feeds/chatgpt-ads-jp.jsonl.gz feeds/chatgpt-ads-jp.json feeds/chatgpt-ads-us.jsonl.gz feeds/chatgpt-ads-us.json
+            git add -- feeds/chatgpt-ads-us.jsonl.gz feeds/chatgpt-ads-us.json
           fi
           if git diff --cached --quiet; then
             exit 0
